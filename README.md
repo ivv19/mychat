@@ -1,43 +1,80 @@
 # MyChat
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md)
 
-MyChat is a single-user, local-first chat application with inspectable cross-conversation memory. A reply's context panel shows which memories were supplied to the model, how they matched, and the source message when it is still available.
+MyChat is a single-user chat app that stores conversations and long-term memories on your machine. A memory can carry over to a new conversation. Expand a reply to see which entries went into the model's context, why they matched, and, when available, the messages they came from.
 
-## Install and run
+In this sample exchange, the user mentions rain. The assistant brings up piano music. The **带入 1 条记忆** label below the reply links that turn to one saved preference.
 
-The Compose setup provisions PostgreSQL 16, runs Alembic migrations, and binds the API to `127.0.0.1:8000`.
+![MyChat conversation with a memory count beneath the first reply](docs/images/dream.webp)
 
-1. Copy [`.env.example`](.env.example) to `.env` and set your own `MYCHAT_DB_PASSWORD`. Enable a supported provider, for example by supplying `MYCHAT_DEEPSEEK_API_KEY` or `MYCHAT_KIMI_API_KEY`. Keep `.env` local.
-2. Run `docker compose up -d --build`.
-3. Check `GET /health/ready` and open [the app](http://127.0.0.1:8000/) or [API docs](http://127.0.0.1:8000/docs).
+## Follow a preference across chats
 
-For a manual start, create a virtual environment with Python 3.12 or newer and run `python -m pip install -e .`. Export `MYCHAT_DATABASE_URL` for your own PostgreSQL database and set your model configuration in the same shell. Run `python -m alembic upgrade head`, then `python -m uvicorn mychat.app:create_app --factory --host 127.0.0.1 --port 8000`. The Python settings loader reads environment variables. It does not automatically load the Compose `.env` file.
+The web interface is in Chinese. After [starting the app](#run-with-docker-compose), try the following with a fictional preference.
 
-For a local model with the manual setup, enable `MYCHAT_LOCAL_LLAMA_ENABLED`, point `MYCHAT_LOCAL_LLAMA_BASE_URL` to the local API, and set `MYCHAT_LOCAL_LLAMA_UPSTREAM_MODEL` to the actual installed model. Optional semantic search uses `MYCHAT_EMBEDDING_MODEL` and `MYCHAT_EMBEDDING_BASE_URL` independently of chat routing. See the [configuration example](.env.example) and [operations guide](docs/operations.md) (Chinese).
+1. Open **记忆库 → 新建** (Memory library → New). Enter `我喜欢在下雨天听钢琴曲。` (“I like listening to piano music on rainy days”). Choose **偏好** (Preference). The default **仅本地** keeps the entry local. For a cloud model, choose **云端可见** only for data you agree to send.
+2. Select **提交确认**, then **确认** on the pending entry. Manual entry works with automatic memory proposals disabled.
+3. Start **新对话** (New chat) and ask `下雨天我喜欢听什么？` (“What do I like to listen to on rainy days?”). Open the details below the reply. Check the matched entry even if the model answers correctly. The panel records what the model received, but cannot tell you how much a memory influenced the answer.
+4. Select **修订** (Revise) and change “piano” to “cello”. Submitting a revision retires the old version immediately. Confirm the replacement, then ask again in another new chat. **归档** (Archive) removes an entry from future recall.
 
-## Architecture and verification
-
-| Layer | Implementation |
+| Memory library | Original message |
 | --- | --- |
-| API and inference | FastAPI and Uvicorn, SSE for streaming, and adapters for local and cloud models |
-| Memory | SQLAlchemy models, Alembic migrations, lexical retrieval and optional semantic candidates, and per-turn context references |
-| Browser | HTML, CSS, and JavaScript. The service worker caches the static shell. Chat requires the backend. |
+| <img src="docs/images/mem.webp" alt="A confirmed preference with recall count, revision and archive controls" width="275"> | <img src="docs/images/source.webp" alt="The original message about piano music with its timestamp" width="275"> |
 
-Install `python -m pip install -e ".[test]"` in the virtual environment. Install Node.js before running the full suite to include the JavaScript-backed tests. Run these commands from the repository root.
+**查看原话** opens a linked chat message when one exists. The screenshots use a chat-derived preference. A manually added entry has no original chat message.
+
+For a conversation where saved preferences would get in the way, open the options beside the input and enable **暂停读写记忆**. Chat history is still saved and model routing stays the same. Deleting a memory also leaves its original message and independently stored records in place.
+
+## Run with Docker Compose
+
+Use Docker with Compose v2. From the repository root, copy [`.env.example`](.env.example) to `.env`. Set a private `MYCHAT_DB_PASSWORD` suitable for use in a database URL and supply a chat provider key such as `MYCHAT_DEEPSEEK_API_KEY` or `MYCHAT_KIMI_API_KEY`. Keep this file out of Git.
 
 ```sh
+docker compose up -d --build
+docker compose ps
+```
+
+[Compose](compose.yaml) starts PostgreSQL 16, runs Alembic migrations, then exposes the API on `127.0.0.1:8000`. [Readiness](http://127.0.0.1:8000/health/ready) should report `{"status":"ready","database":"available"}`. This checks the database only. Send a short message in the [app](http://127.0.0.1:8000/) to verify the model connection. The [API reference](http://127.0.0.1:8000/docs) is served by the same process.
+
+Check `docker compose logs api migrate` if startup fails. Stop with `docker compose down` to retain the database volume. The [operations guide](docs/operations.md) covers backup and restore in Chinese.
+
+## Run directly with Python
+
+Use Python 3.12+ in an activated virtual environment and a running PostgreSQL database. Set `MYCHAT_DATABASE_URL` (using the `postgresql+asyncpg://` scheme) and your model settings in the same shell. [Settings](src/mychat/config.py) reads environment variables directly. The Compose `.env` file is not loaded automatically.
+
+```sh
+python -m pip install -e .
+python -m alembic upgrade head
+python -m uvicorn mychat.app:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+For a local chat model, set `MYCHAT_LOCAL_LLAMA_ENABLED=true`, point `MYCHAT_LOCAL_LLAMA_BASE_URL` at a running OpenAI-compatible local API, and set `MYCHAT_LOCAL_LLAMA_UPSTREAM_MODEL` to the installed model name. For local-only chat, leave cloud providers unconfigured.
+
+Semantic recall uses separate settings, `MYCHAT_EMBEDDING_MODEL` and `MYCHAT_EMBEDDING_BASE_URL`. The defaults expect `bge-m3` at `http://127.0.0.1:11434/v1`. A missing embedding service leaves lexical matching available. The supplied Compose file forwards only the settings listed under `api.environment`. Inside that container, `127.0.0.1` refers to the container itself.
+
+## How a turn works
+
+| Stage | Implementation |
+| --- | --- |
+| Select a provider | [Routing](src/mychat/providers/router.py) considers configured providers, request complexity and cloud permission. [FastAPI](src/mychat/chat/router.py) streams events to the browser over SSE. |
+| Find relevant entries | The [memory service](src/mychat/memory/service.py) checks confirmation, validity and privacy. Cloud retrieval excludes local-only entries and boundaries. [Lexical ranking](src/mychat/memory/retrieval.py) uses words and overlapping Chinese character pairs. [Vector search](src/mychat/memory/vector_search.py) can bring in up to 32 semantic matches within a combined pool of 128 candidates. |
+| Keep a record | [Chat persistence](src/mychat/chat/service.py) stores per-turn context references through SQLAlchemy. [The web client](src/mychat/web/app.js) displays match reasons and later changes to the cited entry. The [service worker](src/mychat/web/service-worker.js) caches static assets. Sending messages requires the backend. |
+
+## Verification
+
+Install the test dependencies in the Python environment. The full suite also needs Node.js for JavaScript tests. Run from the repository root.
+
+```sh
+python -m pip install -e ".[test]"
 python -m pytest -q
 python scripts/eval_memory_lifecycle.py
 python scripts/eval_response_context.py --details
 ```
 
-An optional local smoke check runs with scripted replies and a fresh SQLite database using `python scripts/demo_portfolio.py --sample --port 8025`. It binds to loopback and requires no API key.
+The [lifecycle replay](scripts/eval_memory_lifecycle.py) exercises persistence, recall and revision. The [context replay](scripts/eval_response_context.py) checks per-turn controls. Both use synthetic data and scripted providers, so they cannot measure live answer quality. For a key-free local smoke check, `python scripts/demo_portfolio.py --sample --port 8025` starts a loopback server with a fresh SQLite database and scripted replies.
 
-The replays exercise persistence, recall, revisions, and per-turn controls with synthetic data and scripted providers. They do not score live model replies. The [retrieval benchmark](scripts/eval_memory_scale.py) can generate synthetic records and accept an optional embedding service or ONNX model directory. It excludes response generation and voice processing from its latency measurements.
+The [retrieval benchmark](scripts/eval_memory_scale.py) generates synthetic records and optionally uses an embedding endpoint or an ONNX model directory. Its timings exclude reply generation and voice processing.
 
-## Data boundaries and licensing
+## Data and licensing
 
-The included setup is for a single user on loopback. Review configuration before using sensitive data with cloud providers or optional speech, vision, or location services. Deleting a standalone memory leaves its original chat message and other independently stored records in place.
-
-This release contains source, a scripted demo, and synthetic tests. Respect the [third-party notices](docs/licenses.md). The project has not adopted an open-source license.
+Keep this single-user deployment on loopback. Review where data goes before enabling cloud chat, speech, vision or location services. The repository includes source and synthetic test fixtures. See [third-party notices](docs/licenses.md). The project has not adopted an open-source license.
