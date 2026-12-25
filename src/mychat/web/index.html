@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MyChat 私人 AI</title>
+  <meta name="theme-color" content="#f3edf0">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/voice.js"></script>
+  <script defer src="/appearance.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <main>
+      <section id="panel-chat" role="tabpanel" aria-labelledby="chat-heading" tabindex="0">
+        <div class="card chat-card">
+          <header class="app-header">
+            <div class="app-brand glass">
+              <button type="button" id="appearance-open" title="更换头像与背景" aria-label="更换头像与背景" aria-haspopup="dialog" aria-controls="appearance-dialog">
+                <span class="portrait" aria-hidden="true"></span>
+                <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#pencil"/></svg>
+              </button>
+              <h1>MyChat</h1>
+              <p id="connection-status" class="status" aria-live="polite">正在连接…</p>
+            </div>
+            <div class="app-actions glass" aria-label="对话操作">
+              <button type="button" id="chat-new" title="新对话" aria-label="新对话"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#square-pen"/></svg></button>
+              <button type="button" id="chat-lookup" title="记忆库" aria-label="记忆库" aria-haspopup="dialog" aria-controls="settings-drawer"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#book-heart"/></svg><span>记忆库</span></button>
+              <button type="button" id="light-toggle" title="夜间模式" aria-label="夜间模式" aria-pressed="false"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#moon"/></svg><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#sun"/></svg></button>
+              <button type="button" id="settings-toggle" title="设置" aria-label="设置" aria-haspopup="dialog" aria-controls="settings-drawer"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#settings"/></svg></button>
+            </div>
+          </header>
+          <h2 id="chat-heading" class="visually-hidden">对话</h2>
+          <div class="chat-stage">
+            <div class="chat-empty">
+              <span class="portrait" aria-hidden="true"></span>
+              <p id="greeting">今天过得怎么样？</p>
+            </div>
+            <div id="chat-log" class="log" aria-label="聊天记录"></div>
+          </div>
+          <div id="chat-typing" class="chat-typing" hidden>正在回复…</div>
+          <p id="chat-status" class="status" aria-live="polite"></p>
+          <div id="chat-reminders-view" class="chat-reminders" hidden aria-live="polite"></div>
+          <form id="chat-form" class="chat-form">
+            <div id="chat-attachments" class="chat-attachments" hidden></div>
+            <div id="voice-session" class="glass" role="group" aria-label="语音陪伴" hidden>
+              <div class="voice-info">
+                <strong>语音陪伴</strong>
+                <span id="voice-hint" aria-live="polite"></span>
+              </div>
+              <label for="voice-follow"><input type="checkbox" id="voice-follow" autocomplete="off">读完接着听</label>
+              <button type="button" id="voice-action">开始说话</button>
+              <button type="button" id="voice-exit">退出</button>
+            </div>
+            <p id="voice-status" class="status" role="status" aria-live="polite"></p>
+            <button id="silent-indicator" type="button" hidden><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#moon"/></svg>记忆已暂停 <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#x"/></svg></button>
+            <div class="chat-form-row glass">
+              <label class="visually-hidden" for="chat-file-input">上传附件</label>
+              <input type="file" id="chat-file-input" multiple accept="image/*,.pdf,.docx,.txt,.md,.csv,.log,.json" hidden>
+              <button type="button" id="chat-attach" title="上传附件" aria-label="上传附件"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#plus"/></svg></button>
+              <label class="visually-hidden" for="chat-message">消息</label>
+              <textarea id="chat-message" rows="1" placeholder="说点什么吧…"></textarea>
+              <details class="chat-options">
+                <summary title="回应方式与会话选项" aria-label="回应方式与会话选项"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#sliders-horizontal"/></svg><span id="style-caption">自然回应</span></summary>
+                <div class="chat-options-fields">
+                <div class="response-controls">
+                <label for="response-style">回应方式</label>
+                <select id="response-style">
+                  <option value="auto">自然回应</option>
+                  <option value="listen">先听我说</option>
+                  <option value="reflect">一起理清</option>
+                  <option value="plan">帮我想下一步</option>
+                </select>
+                <button type="button" id="response-style-remember" hidden>设为默认</button>
+                <label class="visually-hidden" for="response-style-privacy">回应偏好的使用范围</label>
+                <select id="response-style-privacy" hidden>
+                  <option value="private_local">仅本地使用</option>
+                  <option value="cloud">允许云端使用</option>
+                </select>
+              </div>
+              <label class="silent-field" for="memory-silent"><input type="checkbox" id="memory-silent">暂停读写记忆</label>
+              <p id="silent-note" hidden>聊天记录仍会保留，模型线路不变。</p>
+              <div class="field">
+                <label for="chat-mode">模式</label>
+                <select id="chat-mode">
+                  <option value="">自动</option>
+                  <option value="work">工作</option>
+                  <option value="companion">陪伴</option>
+                  <option value="mixed">混合</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="chat-complexity">复杂度</label>
+                <select id="chat-complexity">
+                  <option value="">自动</option>
+                  <option value="simple">简单</option>
+                  <option value="complex">复杂</option>
+                </select>
+              </div>
+              <div class="checkline">
+                <input type="checkbox" id="chat-thinking">
+                <label for="chat-thinking">深度思考</label>
+              </div>
+                <button type="button" id="chat-reminders" aria-expanded="false" title="查看与删除提醒">提醒</button>
+                <button type="button" id="voice-playback" title="自动朗读" aria-label="自动朗读" aria-pressed="false" hidden><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#volume-2"/></svg><span class="tool-label">自动朗读</span></button>
+              </div>
+              </details>
+              <button type="button" id="voice-companion" title="语音陪伴" aria-label="语音陪伴" aria-expanded="false" aria-controls="voice-session" hidden><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#headphones"/></svg></button>
+              <button type="button" id="voice-input" title="语音输入" aria-label="语音输入" hidden aria-describedby="voice-status"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#mic"/></svg><span class="tool-label visually-hidden">语音输入</span></button>
+              <button type="button" id="chat-cancel" title="停止生成" aria-label="停止生成" disabled><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#square"/></svg></button>
+              <button type="submit" id="chat-send" title="发送" aria-label="发送"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#arrow-up"/></svg></button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="panel-memories" role="tabpanel" aria-labelledby="tab-memories" tabindex="0">
+        <div class="card">
+          <div class="mem-heading">
+            <h2>记忆库 <span id="mem-count"></span></h2>
+            <button type="button" id="mem-export" title="导出全部记忆" aria-label="导出全部记忆"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#download"/></svg></button>
+            <button type="button" id="mem-open" aria-controls="mem-compose" aria-expanded="false"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#plus"/></svg>新建</button>
+          </div>
+          <form id="mem-compose" class="form-grid" hidden>
+            <div class="field wide">
+              <label for="mem-content">记忆内容</label>
+              <textarea id="mem-content" rows="2"></textarea>
+            </div>
+            <div class="field">
+              <label for="mem-new-kind">类型</label>
+              <select id="mem-new-kind">
+                <option value="fact">事实</option>
+                <option value="preference">偏好</option>
+                <option value="experience">经历</option>
+                <option value="relationship">关系</option>
+                <option value="project">项目</option>
+                <option value="boundary">边界</option>
+                <option value="episode">片段</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mem-new-privacy">隐私</label>
+              <select id="mem-new-privacy">
+                <option value="cloud">云端可见</option>
+                <option value="private_local" selected>仅本地</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mem-new-tier">保存期限</label>
+              <select id="mem-new-tier">
+                <option value="medium">中期</option>
+                <option value="long" selected>长期</option>
+                <option value="short">短期</option>
+              </select>
+            </div>
+            <button type="submit" class="primary" id="mem-create">提交确认</button>
+          </form>
+          <p id="mem-feedback" role="status"></p>
+          <form id="mem-filter-form">
+            <div class="mem-tools">
+              <label for="mem-query"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#search"/></svg><span class="visually-hidden">搜索记忆</span></label>
+              <input type="search" id="mem-query" placeholder="搜索记忆…" autocomplete="off" maxlength="256">
+              <button type="button" id="mem-refine" title="更多筛选" aria-label="更多筛选" aria-expanded="false" aria-controls="mem-filters"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#list-filter"/></svg></button>
+            </div>
+            <div id="mem-filters" class="form-grid" hidden>
+              <div class="field">
+                <label for="mem-kind">类型</label>
+              <select id="mem-kind">
+                <option value="">全部</option>
+                <option value="fact">事实</option>
+                <option value="preference">偏好</option>
+                <option value="experience">经历</option>
+                <option value="relationship">关系</option>
+                <option value="project">项目</option>
+                <option value="boundary">边界</option>
+                <option value="episode">片段</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mem-status">状态</label>
+              <select id="mem-status">
+                <option value="">全部</option>
+                <option value="proposed">待确认</option>
+                <option value="confirmed">已确认</option>
+                <option value="superseded">已取代</option>
+                <option value="archived">已归档</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mem-tier">保存期限</label>
+              <select id="mem-tier">
+                <option value="">全部</option>
+                <option value="long">长期</option>
+                <option value="medium">中期</option>
+                <option value="short">短期</option>
+              </select>
+            </div>
+            </div>
+            <div class="heat-tabs" role="group" aria-label="按使用热度筛选">
+              <button type="button" data-heat="" aria-pressed="true">全部</button>
+              <button type="button" data-heat="hot" aria-pressed="false">热记忆</button>
+              <button type="button" data-heat="warm" aria-pressed="false">温记忆</button>
+              <button type="button" data-heat="cold" aria-pressed="false">冷记忆</button>
+            </div>
+          </form>
+          <div id="mem-list" aria-label="记忆列表"></div>
+          <div id="mem-pages" hidden>
+            <button type="button" id="mem-previous" aria-label="上一页" title="上一页"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#chevron-right"/></svg></button>
+            <span id="mem-page" aria-live="polite"></span>
+            <button type="button" id="mem-next" aria-label="下一页" title="下一页"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#chevron-right"/></svg></button>
+          </div>
+        </div>
+        <details class="card">
+          <summary>个人画像</summary>
+          <form id="profile-form" class="form-grid">
+            <div class="field">
+              <label for="profile-key">键</label>
+              <input type="text" id="profile-key" required>
+            </div>
+            <div class="field">
+              <label for="profile-value">值</label>
+              <input type="text" id="profile-value" required>
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">保存画像</button>
+            </div>
+          </form>
+          <div id="profile-list" aria-label="画像列表"></div>
+        </details>
+      </section>
+
+      <section id="panel-persona" role="tabpanel" aria-labelledby="tab-persona" tabindex="0">
+        <div class="card">
+          <button type="button" id="appearance-settings" aria-haspopup="dialog" aria-controls="appearance-dialog">
+            <span class="portrait" aria-hidden="true"></span>头像与背景
+            <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#chevron-right"/></svg>
+          </button>
+        </div>
+        <div class="card">
+          <h2>人设</h2>
+          <div id="persona-view" aria-live="polite"></div>
+          <h3>叠加建议</h3>
+          <form id="persona-propose-form" class="form-grid">
+            <div class="field">
+              <label for="persona-trait">特质</label>
+              <input type="text" id="persona-trait" required>
+            </div>
+            <div class="field">
+              <label for="persona-target">目标值（-1 到 1）</label>
+              <input type="number" id="persona-target" min="-1" max="1" step="0.01" required>
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="persona-evidence">证据 ID（逗号分隔，至少 3 个）</label>
+              <input type="text" id="persona-evidence" required>
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="persona-reason">理由（可选）</label>
+              <input type="text" id="persona-reason">
+            </div>
+
+            <div style="display:flex; gap:8px;">
+              <button type="submit" class="primary">提出建议</button>
+            </div>
+          </form>
+          <h3>回滚</h3>
+          <form id="persona-rollback-form" class="form-grid">
+            <div class="field">
+              <label for="persona-rollback-trait">特质</label>
+              <input type="text" id="persona-rollback-trait" required>
+            </div>
+            <div class="field">
+              <label for="persona-rollback-version">目标版本</label>
+              <input type="number" id="persona-rollback-version" min="1" step="1" required>
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit">回滚</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>情感状态</h2>
+          <div id="emotion-view" class="status" aria-live="polite"></div>
+          <form id="emotion-apply-form" class="form-grid">
+            <div class="field">
+              <label for="emotion-trigger">触发来源</label>
+              <input type="text" id="emotion-trigger" required>
+            </div>
+            <div class="field">
+              <label for="emotion-valence">valence</label>
+              <input type="number" id="emotion-valence" min="-1" max="1" step="0.01">
+            </div>
+            <div class="field">
+              <label for="emotion-arousal">arousal</label>
+              <input type="number" id="emotion-arousal" min="-1" max="1" step="0.01">
+            </div>
+            <div class="field">
+              <label for="emotion-trust">trust</label>
+              <input type="number" id="emotion-trust" min="-1" max="1" step="0.01">
+            </div>
+            <div class="field">
+              <label for="emotion-intimacy">intimacy</label>
+              <input type="number" id="emotion-intimacy" min="-1" max="1" step="0.01">
+            </div>
+            <div class="field">
+              <label for="emotion-concern">concern</label>
+              <input type="number" id="emotion-concern" min="-1" max="1" step="0.01">
+            </div>
+            <div style="display:flex; gap:8px; align-items:end;">
+              <button type="submit" class="primary">应用变化</button>
+              <button type="button" id="emotion-reset">重置</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="panel-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0">
+        <div class="card">
+          <h2>记录事件</h2>
+          <form id="event-create-form" class="form-grid">
+            <div class="field">
+              <label for="event-key">键</label>
+              <input type="text" id="event-key" required>
+            </div>
+            <div class="field">
+              <label for="event-value">值</label>
+              <input type="text" id="event-value" required>
+            </div>
+            <div class="field">
+              <label for="event-occurred-at">发生时间</label>
+              <input type="datetime-local" id="event-occurred-at" required>
+            </div>
+            <div class="field">
+              <label for="event-timezone">时区</label>
+              <input type="text" id="event-timezone" value="Asia/Shanghai">
+            </div>
+            <div class="field">
+              <label for="event-confidence">置信度</label>
+              <input type="number" id="event-confidence" min="0" max="1" step="0.05" value="1">
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">记录</button>
+            </div>
+          </form>
+          <h3>查看当前事件</h3>
+          <form id="event-view-form" class="form-grid">
+            <div class="field">
+              <label for="event-view-key">键</label>
+              <input type="text" id="event-view-key" required>
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit">查看</button>
+            </div>
+          </form>
+          <div id="event-view" aria-live="polite"></div>
+          <div id="event-history" aria-label="事件历史"></div>
+        </div>
+      </section>
+
+      <section id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" tabindex="0">
+        <div class="card">
+          <h2>定位与天气</h2>
+          <div id="geo-view" class="status" aria-live="polite">未设置位置</div>
+          <form id="geo-form" class="form-grid">
+            <div class="field">
+              <label for="geo-place">位置名称（可选）</label>
+              <input type="text" id="geo-place" placeholder="如：上海" maxlength="200">
+            </div>
+            <div class="field">
+              <label for="geo-lat">纬度</label>
+              <input type="number" id="geo-lat" step="any" min="-90" max="90">
+            </div>
+            <div class="field">
+              <label for="geo-lon">经度</label>
+              <input type="number" id="geo-lon" step="any" min="-180" max="180">
+            </div>
+            <div style="display:flex; gap:8px; align-items:end; flex-wrap:wrap;">
+              <button type="button" id="geo-locate" class="primary">获取我的位置</button>
+              <button type="submit">保存位置</button>
+              <button type="button" id="geo-refresh">刷新天气</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>工具调用</h2>
+          <form id="tool-run-form" class="form-grid">
+            <div class="field">
+              <label for="tool-name">工具</label>
+              <select id="tool-name"></select>
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="tool-arguments">参数（JSON）</label>
+              <textarea id="tool-arguments" rows="3">{"timezone": "UTC"}</textarea>
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">执行</button>
+            </div>
+          </form>
+          <div id="tool-result" aria-live="polite"></div>
+        </div>
+        <div class="card">
+          <h2>待审批</h2>
+          <div id="approvals-view" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="panel-proactive" role="tabpanel" aria-labelledby="tab-proactive" tabindex="0">
+        <div class="card">
+          <h2>提醒设置</h2>
+          <form id="pro-settings-form" class="form-grid">
+            <div class="checkline">
+              <input type="checkbox" id="pro-enabled">
+              <label for="pro-enabled">启用主动提醒</label>
+            </div>
+            <div class="field">
+              <label for="pro-timezone">时区</label>
+              <input type="text" id="pro-timezone" value="Asia/Shanghai" required>
+            </div>
+            <div class="field">
+              <label for="pro-quiet-start">静默开始（分钟）</label>
+              <input type="number" id="pro-quiet-start" min="0" max="1439" value="0" required>
+            </div>
+            <div class="field">
+              <label for="pro-quiet-end">静默结束（分钟）</label>
+              <input type="number" id="pro-quiet-end" min="0" max="1439" value="0" required>
+            </div>
+            <div class="field">
+              <label for="pro-daily-max">每日上限</label>
+              <input type="number" id="pro-daily-max" min="1" max="3" value="1" required>
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">保存设置</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>定时任务</h2>
+          <form id="pro-job-form" class="form-grid">
+            <div class="field">
+              <label for="pro-type">类型</label>
+              <select id="pro-type">
+                <option value="reminder">提醒</option>
+                <option value="project_followup">项目跟进</option>
+              </select>
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="pro-content">内容</label>
+              <textarea id="pro-content" rows="2" required></textarea>
+            </div>
+            <div class="field">
+              <label for="pro-job-timezone">时区</label>
+              <input type="text" id="pro-job-timezone" value="Asia/Shanghai" required>
+            </div>
+            <div class="field">
+              <label for="pro-next-run">下次运行</label>
+              <input type="datetime-local" id="pro-next-run" required>
+            </div>
+            <div class="field">
+              <label for="pro-recurrence">重复间隔（秒，可选）</label>
+              <input type="number" id="pro-recurrence" min="1" step="1">
+            </div>
+            <div class="checkline">
+              <input type="checkbox" id="pro-job-enabled">
+              <label for="pro-job-enabled">启用</label>
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">创建任务</button>
+            </div>
+          </form>
+          <div id="jobs-view" aria-live="polite"></div>
+        </div>
+        <div class="card">
+          <h2>投递与触发</h2>
+          <form id="pro-due-form" class="form-grid">
+            <div class="field">
+              <label for="pro-due-at">触发时间（可选）</label>
+              <input type="datetime-local" id="pro-due-at">
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">触发到期任务</button>
+            </div>
+          </form>
+          <div id="deliveries-view" aria-label="投递列表"></div>
+        </div>
+      </section>
+
+      <section id="panel-usage" role="tabpanel" aria-labelledby="tab-usage" tabindex="0">
+        <div class="card">
+          <h2>月度用量</h2>
+          <form id="usage-form" class="form-grid">
+            <div class="field">
+              <label for="usage-month">月份</label>
+              <input type="month" id="usage-month">
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">刷新</button>
+            </div>
+          </form>
+          <div id="usage-view" aria-live="polite"></div>
+        </div>
+        <div class="card">
+          <h2>预算策略</h2>
+          <form id="budget-form" class="form-grid">
+            <div class="field">
+              <label for="budget-soft">软上限（元）</label>
+              <input type="number" id="budget-soft" min="0" step="0.01">
+            </div>
+            <div class="field">
+              <label for="budget-hard">硬上限（元）</label>
+              <input type="number" id="budget-hard" min="0" step="0.01">
+            </div>
+            <div class="checkline">
+              <input type="checkbox" id="budget-enabled">
+              <label for="budget-enabled">启用预算</label>
+            </div>
+            <div style="display:flex; align-items:end;">
+              <button type="submit" class="primary">保存预算</button>
+            </div>
+          </form>
+          <div id="budget-view" aria-live="polite"></div>
+        </div>
+      </section>
+      <section id="panel-knowledge" role="tabpanel" aria-labelledby="tab-knowledge" tabindex="0">
+        <div class="card">
+          <h2>AI 自我成长（性格微演化 + 每日学习）</h2>
+          <form id="growth-settings-form" class="form-grid">
+            <div class="checkline">
+              <input type="checkbox" id="growth-persona-evolution">
+              <label for="growth-persona-evolution">允许性格温和微演化（每日至多一次，不脱离底色）</label>
+            </div>
+            <div class="checkline">
+              <input type="checkbox" id="growth-auto-activate">
+              <label for="growth-auto-activate">自动启用微小变化（变化不超过 0.05，可随时回滚）</label>
+            </div>
+            <div class="checkline">
+              <input type="checkbox" id="growth-learning-enabled">
+              <label for="growth-learning-enabled">每日自主学习新知识</label>
+            </div>
+            <div class="checkline">
+              <input type="checkbox" id="growth-fetch-enabled">
+              <label for="growth-fetch-enabled">允许抓取配置的 RSS 阅读源（需在环境变量配置）</label>
+            </div>
+            <div class="field">
+              <label for="growth-daily-cap">每日学习条数上限（1–20）</label>
+              <input type="number" id="growth-daily-cap" min="1" max="20" required>
+            </div>
+            <div style="display:flex; gap:8px; align-items:end; flex-wrap:wrap;">
+              <button type="submit" class="primary">保存设置</button>
+              <button type="button" id="growth-learning-run">立即学习一次</button>
+              <button type="button" id="growth-persona-run">立即性格反思</button>
+            </div>
+          </form>
+          <div id="growth-state" class="status" aria-live="polite"></div>
+          <div id="growth-events" aria-label="成长记录"></div>
+        </div>
+        <div class="card">
+          <h2>知识条目</h2>
+          <div id="knowledge-stats" class="status" aria-live="polite"></div>
+          <div id="knowledge-items" aria-label="知识条目"></div>
+        </div>
+        <div class="card">
+          <h2>知识文件</h2>
+          <p class="meta">上传 PDF/Word/文本：直接进知识库并自动蒸馏成条目，询问时我能回溯原文深答。</p>
+          <div class="actions" style="margin-bottom:8px;">
+            <input type="file" id="knowledge-file-input" accept=".pdf,.docx,.txt,.md,.csv,.log,.json" hidden>
+            <label class="visually-hidden" for="knowledge-file-input">上传知识文件</label>
+            <button type="button" id="knowledge-upload"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#plus"/></svg>上传文件</button>
+          </div>
+          <div id="knowledge-documents" aria-label="知识文件"></div>
+        </div>
+        <div class="card">
+          <h2>分享记录</h2>
+          <div id="knowledge-shares" aria-label="分享记录"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <dialog id="appearance-dialog" aria-labelledby="appearance-heading">
+    <header>
+      <h2 id="appearance-heading">头像与背景</h2>
+      <button id="appearance-close" type="button" aria-label="关闭外观" title="关闭">
+        <svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#x"/></svg>
+      </button>
+    </header>
+    <div id="avatar-choices"></div>
+    <div id="background-choices"></div>
+    <div class="appearance">
+      <label for="glass-alpha">气泡浓度</label>
+      <input id="glass-alpha" type="range" min="42" max="96" value="68">
+      <output for="glass-alpha" id="glass-value"></output>
+      <label for="room-blur">背景虚化</label>
+      <input id="room-blur" type="range" min="0" max="12" value="0">
+      <output for="room-blur" id="blur-value"></output>
+    </div>
+    <p role="status" id="appearance-status">自选图片仅保存在当前浏览器。</p>
+    <footer>
+      <button id="appearance-reset" type="button">恢复默认</button>
+      <button id="appearance-done" class="primary" type="button">完成</button>
+    </footer>
+  </dialog>
+  <div id="settings-backdrop" class="settings-backdrop" hidden></div>
+  <aside id="settings-drawer" class="settings-drawer" role="dialog" aria-modal="true" aria-label="设置" hidden>
+    <header class="drawer-header">
+      <h2><span class="portrait" aria-hidden="true"></span>MyChat</h2>
+      <button id="settings-close" type="button" aria-label="关闭设置"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#x"/></svg></button>
+    </header>
+    <div class="drawer-body">
+    <nav class="drawer-tabs" role="tablist" id="drawer-tabs" aria-label="设置板块">
+      <span class="drawer-tabs-label">个性</span>
+      <button id="tab-memories" role="tab" aria-selected="false" aria-controls="panel-memories"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#book-heart"/></svg>记忆与画像</button>
+      <button id="tab-persona" role="tab" aria-selected="false" aria-controls="panel-persona"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#user-round"/></svg>人设与情感</button>
+      <span class="drawer-tabs-label">系统</span>
+      <button id="tab-tools" role="tab" aria-selected="false" aria-controls="panel-tools"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#wrench"/></svg>工具与审批</button>
+      <button id="tab-proactive" role="tab" aria-selected="false" aria-controls="panel-proactive"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#bell"/></svg>主动提醒</button>
+      <span class="drawer-tabs-label">数据</span>
+      <button id="tab-events" role="tab" aria-selected="false" aria-controls="panel-events"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#clock"/></svg>事件</button>
+      <button id="tab-usage" role="tab" aria-selected="false" aria-controls="panel-usage"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#chart-no-axes-column"/></svg>用量与审计</button>
+      <button id="tab-knowledge" role="tab" aria-selected="false" aria-controls="panel-knowledge"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/symbols.svg#library"/></svg>知识库</button>
+    </nav>
+    <div id="drawer-panels" class="drawer-panels"></div>
+    </div>
+  </aside>
+
+  <div id="notice-stack" class="notice-stack" aria-live="polite" aria-label="提醒通知"></div>
+
+  <div id="doc-modal" class="curve-modal" role="dialog" aria-modal="true" aria-label="查看知识文件" hidden>
+    <div id="doc-modal-backdrop" class="curve-modal-backdrop"></div>
+    <div class="curve-modal-panel">
+      <div class="curve-modal-head">
+        <button id="doc-modal-close" type="button" aria-label="关闭">✕ 关闭</button>
+      </div>
+      <div id="doc-modal-body"></div>
+    </div>
+  </div>
+
+  <noscript>
+    <p style="padding: 20px;">此管理界面需要启用 JavaScript。</p>
+  </noscript>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/service-worker.js');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+name: mychat
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mychat
+      POSTGRES_USER: mychat
+      POSTGRES_PASSWORD: ${MYCHAT_DB_PASSWORD:?MYCHAT_DB_PASSWORD is required; put it in a local .env or the shell}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mychat -d mychat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  migrate:
+    image: mychat:local
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      MYCHAT_ENV: production
+      MYCHAT_DATABASE_URL: postgresql+asyncpg://mychat:${MYCHAT_DB_PASSWORD:?MYCHAT_DB_PASSWORD is required}@postgres:5432/mychat
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: mychat:local
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      MYCHAT_ENV: production
+      MYCHAT_DATABASE_URL: postgresql+asyncpg://mychat:${MYCHAT_DB_PASSWORD:?MYCHAT_DB_PASSWORD is required}@postgres:5432/mychat
+      MYCHAT_MODEL_API_KEY: ${MYCHAT_MODEL_API_KEY:-}
+      MYCHAT_DEEPSEEK_API_KEY: ${MYCHAT_DEEPSEEK_API_KEY:-}
+      MYCHAT_KIMI_API_KEY: ${MYCHAT_KIMI_API_KEY:-}
+      MYCHAT_KIMI_REASONING_EFFORT: ${MYCHAT_KIMI_REASONING_EFFORT:-max}
+      MYCHAT_LOCAL_LLAMA_ENABLED: ${MYCHAT_LOCAL_LLAMA_ENABLED:-false}
+      MYCHAT_LOCAL_LLAMA_BASE_URL: ${MYCHAT_LOCAL_LLAMA_BASE_URL:-http://127.0.0.1:8080/v1}
+      MYCHAT_MEMORY_PROPOSALS_ENABLED: ${MYCHAT_MEMORY_PROPOSALS_ENABLED:-false}
+      MYCHAT_USER_TIMEZONE: ${MYCHAT_USER_TIMEZONE:-Asia/Shanghai}
+      MYCHAT_CORS_ORIGINS: ${MYCHAT_CORS_ORIGINS:-http://localhost:8000}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  graph:
+    image: neo4j:5-community
+    profiles: ["graph"]
+    environment:
+      NEO4J_AUTH: ${NEO4J_AUTH:-neo4j/change-me}
+    volumes:
+      - graph_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/7474'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  graph_data:

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="MyChat">
+  <defs>
+    <linearGradient id="star" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f0d7ee"/>
+      <stop offset="1" stop-color="#cba6cf"/>
+    </linearGradient>
+  </defs>
+  <path d="M57 15Q64 6 71 15L82 38 108 42Q122 44 115 56L96 73 100 101Q101 114 88 109L64 97 40 109Q27 114 28 101L32 73 13 56Q6 44 20 42L46 38Z" fill="url(#star)" stroke="#faeafa" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="50" cy="61" r="4" fill="#5a6482"/>
+  <circle cx="78" cy="61" r="4" fill="#5a6482"/>
+  <path d="M57 74Q64 82 71 74" fill="none" stroke="#5a6482" stroke-linecap="round" stroke-width="3.5"/>
+</svg>

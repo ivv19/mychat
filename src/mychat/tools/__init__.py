@@ -1,0 +1,1 @@
+"""Closed permissioned tool boundary."""

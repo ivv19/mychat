@@ -1,0 +1,42 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+node_modules/
+.next/
+data/
+backups/
+.superpowers/
+.worktrees/
+
+
+# local databases
+*.db
+*.db-journal
+# local database backups
+mychat_local.db.bak-*
+# local runtime logs
+uvicorn.*.log
+
+# Local environment variants, databases and caches
+.env.*
+!.env.example
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.dump
+*.log
+.playwright/
+.pytmp*/
+.pytest_tmp/
